@@ -1,0 +1,106 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// --- Пользователи ---
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  passwordHash String
+  balance      Decimal    @default(0) @db.Decimal(15, 2)
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  instances    Instance[]
+  transactions Transaction[]
+}
+
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+}
+
+// --- Тарифы и Конфигурации ---
+model Tariff {
+  id           Int     @id @default(autoincrement())
+  name         String  @db.VarChar(100)
+  cpuCores     Int
+  ramMb        Int
+  diskGb       Int
+  diskType     String  @db.VarChar(20) // HDD, SSD, NVMe
+  networkSpeed Int // в Mbps
+  priceMonthly Decimal @db.Decimal(10, 2)
+  isActive     Boolean @default(true)
+
+  instances Instance[]
+}
+
+model Location {
+  id        Int        @id @default(autoincrement())
+  country   String
+  city      String
+  provider  String // Напр. "Equinix"
+  instances Instance[]
+}
+
+model OperatingSystem {
+  id        Int        @id @default(autoincrement())
+  name      String // Ubuntu 22.04
+  imageTag  String     @unique // Тег для API гипервизора
+  family    String // Linux, Windows
+  instances Instance[]
+}
+
+// --- Серверы (Инстансы) ---
+model Instance {
+  id        String         @id @default(uuid())
+  name      String?
+  ipAddress String?        @db.VarChar(45)
+  vmid      Int?           @unique // ID в Proxmox/VMware
+  status    InstanceStatus @default(PROVISIONING)
+  expiresAt DateTime
+  createdAt DateTime       @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  tariffId Int
+  tariff   Tariff @relation(fields: [tariffId], references: [id])
+
+  osId Int
+  os   OperatingSystem @relation(fields: [osId], references: [id])
+
+  locationId Int
+  location   Location @relation(fields: [locationId], references: [id])
+}
+
+enum InstanceStatus {
+  PROVISIONING
+  RUNNING
+  STOPPED
+  SUSPENDED
+  DELETED
+}
+
+// --- Финансы ---
+model Transaction {
+  id          String          @id @default(uuid())
+  amount      Decimal         @db.Decimal(15, 2)
+  type        TransactionType
+  description String?
+  createdAt   DateTime        @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAW
+  REFUND
+}
